@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulador de ósmosis</title>
+<style>
+:root{color-scheme:light;--bg:#eef5f6;--panel:#fff;--tx:#142f38;--mut:#486169;--line:#b9d0d5;--ac:#086477;--on:#fff;--cell:#f4c9dc;--mem:#8d2858;--water:#0b73b5}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0e2027;--panel:#162d36;--tx:#e6f3f5;--mut:#a9c3ca;--line:#365661;--ac:#6fd0df;--on:#08242b;--cell:#6d3250;--mem:#f29bc2;--water:#6cc4ff}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.55 "Trebuchet MS",Verdana,sans-serif}
+main{max-width:960px;margin:auto;padding:20px 16px}
+h1{margin:0;font-size:1.8rem}h2{font-size:1.1rem;margin:0 0 8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:16px;margin:16px 0}
+section,fieldset,details{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;margin:0;min-width:0}
+label{display:block;margin-bottom:6px}
+input[type=range]{width:100%;accent-color:var(--ac);margin-bottom:14px}
+fieldset{margin:12px 0}fieldset label{padding:4px 0}legend{font-weight:bold}
+button{font:inherit;padding:10px 16px;border-radius:8px;border:2px solid var(--ac);background:var(--ac);color:var(--on);cursor:pointer;margin:0 8px 8px 0}
+button.sec{background:transparent;color:var(--ac)}
+button:disabled{opacity:.45;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--water);outline-offset:2px}
+svg{width:100%;height:auto}
+#cel{fill:var(--cell);stroke:var(--mem);stroke-width:4;transition:r .8s}
+#res{border-left:6px solid var(--ac);min-height:90px}
+#vol{font-size:2rem;font-weight:bold}
+.mut{color:var(--mut);font-size:.9rem}
+@media(prefers-reduced-motion:reduce){#cel{transition:none}}
+</style>
+</head>
+<body>
+<main>
+<h1>Ósmosis: ¿qué pasa con el volumen de la célula?</h1>
+<p>Elegí las concentraciones, hacé tu predicción y después comprobala.</p>
+<section>
+<h2>Desafío</h2>
+<p>Mantené el medio externo en 200 mOsm/L. Encontrá una concentración interna para que la célula gane volumen, otra para que lo pierda y otra para que lo mantenga. Justificá tus predicciones.</p>
+<p id="logro" aria-live="polite"></p>
+</section>
+<div class="grid">
+<section>
+<label for="ci">Concentración interna inicial (Cᵢ): <b id="oci"></b></label>
+<input id="ci" type="range" min="100" max="300" step="25" value="200">
+<label for="ce">Concentración externa (Cₑ): <b id="oce"></b></label>
+<input id="ce" type="range" min="100" max="300" step="25" value="200">
+<fieldset>
+<legend>Tu predicción: el volumen…</legend>
+<label><input type="radio" name="p" value="1"> va a aumentar</label>
+<label><input type="radio" name="p" value="-1"> va a disminuir</label>
+<label><input type="radio" name="p" value="0"> se va a mantener</label>
+</fieldset>
+<button id="ok" disabled>Comprobar predicción</button>
+<button id="reset" class="sec">Reiniciar</button>
+</section>
+<section>
+<svg viewBox="0 0 360 240" role="img" aria-labelledby="desc">
+<title id="desc">Célula esquemática</title>
+<g id="fuera" fill="var(--mut)"></g>
+<circle id="cel" cx="180" cy="120" r="55"/>
+<circle cx="180" cy="120" r="55" fill="none" stroke="var(--tx)" stroke-dasharray="5 5"/>
+<g id="dentro" fill="var(--tx)"></g>
+<g id="flechas" fill="var(--water)" font-size="34" font-weight="bold" text-anchor="middle"></g>
+</svg>
+<p class="mut">Línea punteada: volumen inicial. Puntos: solutos que no atraviesan la membrana. Flechas azules: flujo inicial de agua.</p>
+</section>
+</div>
+<section id="res" aria-live="polite"></section>
+<div class="grid">
+<section>
+<h2>Para pensar</h2>
+<p>En el medio isotónico el flujo neto es cero. ¿Significa que ninguna molécula de agua atraviesa la membrana? Explicá por qué.</p>
+</section>
+<details open>
+<summary><b>Límites del modelo</b></summary>
+<p>El agua atraviesa la membrana y el soluto queda retenido. El medio externo mantiene su concentración y la diferencia de presión es despreciable. El volumen de equilibrio es idealizado. No se consideran el tiempo hasta el equilibrio, la regulación del volumen ni la posible rotura celular. El dibujo es esquemático.</p>
+</details>
+</div>
+</main>
+<script>
+const $=id=>document.getElementById(id), ci=$('ci'), ce=$('ce');
+const radios=[...document.querySelectorAll('[name=p]')];
+const hechos=new Set();
+const fmt=n=>n.toLocaleString('es-AR',{maximumFractionDigits:1});
+const punto=(x,y)=>`<circle cx="${x}" cy="${y}" r="3.5"/>`;
+
+function dibujarSolutos(radio){
+  const n=ci.value/25;
+  let s='';
+  for(let i=0;i<n;i++){
+    const d=radio*.75*Math.sqrt((i+.5)/n), a=i*2.4;
+    s+=punto(180+d*Math.cos(a),120+d*Math.sin(a));
+  }
+  $('dentro').innerHTML=s;
+}
+function logros(){
+  const t=(k,txt)=>(hechos.has(k)?'✅ ':'⬜ ')+txt;
+  $('logro').textContent=[t(1,'Gana volumen'),t(-1,'Pierde volumen'),t(0,'Lo mantiene')].join('   ');
+}
+function limpiar(){
+  $('oci').textContent=ci.value+' mOsm/L';
+  $('oce').textContent=ce.value+' mOsm/L';
+  radios.forEach(r=>r.checked=false);
+  $('ok').disabled=true;
+  $('cel').setAttribute('r',55);
+  $('cel').style.r='55px';
+  $('flechas').innerHTML='';
+  dibujarSolutos(55);
+  let s='';
+  for(let i=0;i<ce.value/25;i++){
+    // solutos externos en dos columnas a cada lado
+    s+=punto((i%2?335:14)+(i%4<2?0:14),22+Math.floor(i/2)*38);
+  }
+  $('fuera').innerHTML=s;
+  $('res').innerHTML='<p>El resultado va a aparecer acá cuando compruebes tu predicción.</p>';
+}
+function comprobar(){
+  const i=+ci.value, e=+ce.value, signo=Math.sign(i-e), v=100*i/e;
+  const elegido=+radios.find(r=>r.checked).value;
+  const radio=55*Math.cbrt(v/100);
+  $('cel').setAttribute('r',radio);
+  $('cel').style.r=radio+'px';
+  dibujarSolutos(radio);
+  const flecha=(x,t)=>`<text x="${x}" y="132">${t}</text>`;
+  $('flechas').innerHTML= signo>0 ? flecha(76,'→')+flecha(284,'←')
+    : signo<0 ? flecha(76,'←')+flecha(284,'→')
+    : flecha(76,'⇄')+flecha(284,'⇄');
+  const info={
+    '1':['hipotónico','Inicialmente entra agua y el volumen aumenta.'],
+    '-1':['hipertónico','Inicialmente sale agua y el volumen disminuye.'],
+    '0':['isotónico','El flujo neto es cero y el volumen se mantiene. El agua se mueve en ambos sentidos por igual.']
+  }[signo];
+  $('res').innerHTML=`<h2>${elegido===signo?'✅ Tu predicción coincide':'❌ Tu predicción no coincide'}</h2>
+  <p>El medio externo es <b>${info[0]}</b> respecto del interior inicial. ${info[1]}</p>
+  <div id="vol">${fmt(v)} % del volumen inicial</div>
+  <p class="mut">Cálculo: 100 × Cᵢ / Cₑ = 100 × ${i} / ${e}</p>
+  <p>Explicá con tus palabras qué relación entre las concentraciones produjo este resultado.</p>`;
+  if(e===200){hechos.add(signo);logros();}
+}
+ci.oninput=ce.oninput=limpiar;
+radios.forEach(r=>r.onchange=()=>$('ok').disabled=false);
+$('ok').onclick=comprobar;
+$('reset').onclick=()=>{ci.value=ce.value=200;hechos.clear();logros();limpiar();};
+logros();limpiar();
+</script>
+</body>
+</html>
